@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DailyView 潮流種子 - PoC Demo</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              dvRed: '#B01F24',
+              dvGold: '#C6A868',
+              dvDark: '#1a1a1a',
+              dvGray: '#f4f4f4',
+            },
+            fontFamily: {
+              sans: ['Inter', 'system-ui', 'sans-serif'],
+            },
+            animation: {
+              'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+              'slide-up': 'slideUp 0.5s ease-out forwards',
+              'slide-in-right': 'slideInRight 0.3s ease-out forwards',
+              'bounce-x': 'bounceX 1s infinite',
+            },
+            keyframes: {
+              slideUp: {
+                '0%': { transform: 'translateY(20px)', opacity: '0' },
+                '100%': { transform: 'translateY(0)', opacity: '1' },
+              },
+              slideInRight: {
+                '0%': { transform: 'translateX(20px)', opacity: '0' },
+                '100%': { transform: 'translateX(0)', opacity: '1' },
+              },
+              bounceX: {
+                '0%, 100%': { transform: 'translateX(0)' },
+                '50%': { transform: 'translateX(4px)' },
+              }
+            }
+          },
+        },
+      }
+    </script>
+    <!-- Load Babel for JSX transformation in browser -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Import Map for React and Libraries -->
+    <script type="importmap">
+{
+  "imports": {
+    "react": "https://esm.sh/react@18.2.0",
+    "react-dom": "https://esm.sh/react-dom@18.2.0",
+    "react-dom/client": "https://esm.sh/react-dom@18.2.0/client",
+    "lucide-react": "https://esm.sh/lucide-react@0.344.0?external=react",
+    "recharts": "https://esm.sh/recharts@2.12.0?external=react,react-dom",
+    "react-dom/": "https://aistudiocdn.com/react-dom@^19.2.1/",
+    "react/": "https://aistudiocdn.com/react@^19.2.1/"
+  }
+}
+</script>
+    
+    <style>
+      /* Custom Scrollbar */
+      .custom-scrollbar::-webkit-scrollbar {
+        width: 6px;
+      }
+      .custom-scrollbar::-webkit-scrollbar-track {
+        background: #1a1a1a;
+      }
+      .custom-scrollbar::-webkit-scrollbar-thumb {
+        background: #333;
+        border-radius: 3px;
+      }
+      .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+        background: #B01F24;
+      }
+      body {
+        overscroll-behavior: none;
+      }
+    </style>
+  <link rel="stylesheet" href="/index.css">
+</head>
+  <body class="bg-gray-50 text-dvDark antialiased selection:bg-dvRed selection:text-white">
+    <div id="root"></div>
+
+    <script type="text/babel" data-type="module">
+      import React, { useState, useEffect } from 'react';
+      import { createRoot } from 'react-dom/client';
+      import { 
+        Search, Bell, User, Menu, Clock, Share2, Flame, ArrowUpRight,
+        Swords, CheckCircle2, Award, TrendingUp, Lock, Trophy, BarChart3, 
+        Calendar, ChevronRight, Star, BrainCircuit, Zap, Activity, Download,
+        CalendarClock, X, Smile, MessageCircle, MessageCircleQuestion, Check, Sparkles, Loader2
+      } from 'lucide-react';
+      import { ResponsiveContainer, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar } from 'recharts';
+
+      // --- 1. CONSTANTS & DATA ---
+      const INITIAL_USER_STATS = {
+        level: 12,
+        title: "趨勢見習生",
+        readCount: 5, // Force Unlock
+        monthlyGoal: 5,
+        streakDays: 4,
+        badges: [
+          { id: '1', name: '早鳥讀者', icon: 'Sun', unlocked: true },
+          { id: '2', name: '趨勢預言家', icon: 'Zap', unlocked: false },
+          { id: '3', name: '深度分析師', icon: 'BookOpen', unlocked: false },
+        ]
+      };
+
+      const MOCK_FEED = [
+        {
+          id: 'battle-1',
+          type: 'battle',
+          question: '🔥 本週話題對決：AI 女團 vs 元宇宙遊戲，誰會贏？',
+          optionA: 'AI 女團 (NewJeans等)',
+          optionB: '元宇宙遊戲',
+          statsA: 68,
+          statsB: 32,
+          totalVotes: 24501,
+          imageUrl: 'https://images.unsplash.com/photo-1620641788421-7a1c342ea42e?q=80&w=1000&auto=format&fit=crop'
+        },
+        {
+          id: 'news-1',
+          type: 'news',
+          category: '政治',
+          title: '〈從從容容游刃有餘〉是什麼梗？王世堅金句創 2.6 萬聲量！',
+          summary: '王世堅在質詢時的一句「從從容容、游刃有餘」意外爆紅，被網友改編成各種迷因與歌曲，成為本週最強社群金句。',
+          imageUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/c/c3/Wang_Shih-chien_at_Taipei_City_Council_20221017.jpg/800px-Wang_Shih-chien_at_Taipei_City_Council_20221017.jpg',
+          date: '1小時前',
+          readTime: 3
+        },
+        {
+          id: 'meme-1',
+          type: 'meme',
+          title: '誰是Z世代最愛的飲品？珍奶 vs 咖啡 聲量對決☕🧋',
+          description: '上週咖啡派反攻成功，但珍奶迷的堅持讓聲量又爆回來🔥',
+          imageA: 'https://images.unsplash.com/photo-1558160074-4d7d8bdf4256?auto=format&fit=crop&q=80&w=400',
+          imageB: 'https://images.unsplash.com/photo-1497935586351-b67a49e012bf?auto=format&fit=crop&q=80&w=400',
+          viralityScore: 99
+        },
+        {
+          id: 'news-2',
+          type: 'news',
+          category: '娛樂',
+          title: '〈沒出息〉神曲爆紅原因一次看！歌詞戳中Z世代心聲',
+          summary: '社群平台上瘋傳的〈沒出息〉神曲，以慵懶的旋律與厭世歌詞引發共鳴，短短三天累積百萬觀看。',
+          imageUrl: 'https://images.unsplash.com/photo-1514525253440-b393452e8d26?auto=format&fit=crop&q=80&w=800',
+          date: '2小時前',
+          readTime: 4
+        },
+        {
+          id: 'quiz-1',
+          type: 'quiz',
+          question: '你覺得哪種社群平台最適合討論新聞？',
+          options: ['Threads (脆)', 'Facebook', 'PTT/Dcard', 'Line 社群'],
+          totalAnswered: 8302
+        },
+        {
+          id: 'news-3',
+          type: 'news',
+          category: '科技',
+          title: 'AI 熱度又上升多少？ChatGPT 推出新語音功能',
+          summary: 'OpenAI 再次震撼科技界，新版語音模式能聽懂情緒並即時回應，網友驚呼：真的越來越像真人了。',
+          imageUrl: 'https://images.unsplash.com/photo-1677442136019-21780ecad995?auto=format&fit=crop&q=80&w=800',
+          date: '4小時前',
+          readTime: 5
+        }
+      ];
+
+      const QUIZ_QUESTIONS = [
+        {
+          id: 1,
+          question: "近期你最關注的新聞類型是？",
+          options: ["政治時事 (如王世堅)", "娛樂八卦 (如AI女團)", "科技創新", "生活美食"]
+        },
+        {
+          id: 2,
+          question: "看到標題聳動的新聞，你的反應是？",
+          options: ["立刻點進去", "先看留言區", "懷疑是農場文", "直接滑過"]
+        },
+        {
+          id: 3,
+          question: "你覺得哪種社群平台最適合討論新聞？",
+          options: ["Threads", "Facebook", "PTT/Dcard", "Line 群組"]
+        }
+      ];
+
+      // --- 2. COMPONENTS ---
+
+      // Header Component
+      const Header = ({ userTitle }) => {
+        return (
+          <header className="bg-white sticky top-0 z-40 shadow-sm flex flex-col">
+            <div className="border-b border-gray-100 relative bg-white z-20">
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+                <div className="flex items-center gap-4 flex-1">
+                  <button className="md:hidden p-2 text-gray-600 hover:bg-gray-100 rounded-lg">
+                    <Menu className="w-6 h-6" />
+                  </button>
+                  <div className="hidden md:flex items-center bg-gray-50 border border-gray-200 rounded-full px-4 py-1.5 w-64 transition-all focus-within:ring-2 focus-within:ring-dvRed/20 focus-within:border-dvRed">
+                    <Search className="w-4 h-4 text-gray-400 mr-2" />
+                    <input type="text" placeholder="輸入關鍵字搜尋..." className="bg-transparent border-none text-sm focus:ring-0 outline-none w-full text-gray-700 placeholder-gray-400"/>
+                  </div>
+                </div>
+                <div className="absolute left-1/2 top-1/2 transform -translate-x-1/2 flex flex-col items-center justify-center cursor-pointer group">
+                  <h1 className="text-3xl font-black text-dvRed tracking-tighter leading-none group-hover:opacity-90 transition-opacity">DailyView</h1>
+                  <span className="hidden sm:block text-[10px] font-bold text-gray-400 tracking-[0.3em] uppercase mt-0.5 group-hover:text-dvRed transition-colors">Internet Thermometer</span>
+                </div>
+                <div className="flex items-center justify-end gap-3 flex-1">
+                  <button className="relative p-2 text-gray-500 hover:bg-gray-100 rounded-full transition-colors hidden sm:block">
+                    <Bell className="w-5 h-5" />
+                    <span className="absolute top-1.5 right-2 w-2 h-2 bg-dvRed rounded-full border border-white"></span>
+                  </button>
+                  <div className="h-8 w-px bg-gray-200 mx-2 hidden sm:block"></div>
+                  <div className="flex items-center gap-3 cursor-pointer group">
+                    <div className="text-right hidden sm:block leading-tight">
+                      <div className="text-[10px] text-gray-400 font-medium uppercase tracking-wider">Level 12</div>
+                      <div className="text-xs font-bold text-dvDark group-hover:text-dvRed transition-colors">{userTitle}</div>
+                    </div>
+                    <div className="relative">
+                      <div className="w-9 h-9 rounded-full bg-dvDark text-white flex items-center justify-center border-2 border-gray-100 shadow-sm overflow-hidden ring-2 ring-transparent group-hover:ring-dvGold transition-all">
+                        <User className="w-5 h-5" />
+                      </div>
+                      <div className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-green-500 border-2 border-white rounded-full"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <nav className="hidden md:block border-b border-dvRed/10 bg-white">
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <ul className="flex items-center justify-center gap-10 text-sm font-bold text-gray-600">
+                  {['熱門', '人物', '美食', '娛樂', '科技', '政治', '生活', '調查'].map((item, idx) => (
+                    <li key={item}>
+                      <a href="#" className={`block py-3 border-b-2 border-transparent hover:text-dvRed hover:border-dvRed transition-all ${idx === 0 ? 'text-dvRed border-dvRed' : ''}`}>{item}</a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </nav>
+          </header>
+        );
+      };
+
+      // Hero Banner
+      const HeroBanner = ({ onOpenOverlay }) => {
+        return (
+          <div className="bg-gradient-to-r from-dvRed to-[#8E191D] rounded-xl p-6 mb-8 text-white relative overflow-hidden shadow-2xl shadow-red-900/30 border border-white/10 group">
+            <div className="absolute top-0 right-0 w-64 h-64 bg-white opacity-10 rounded-full blur-[80px] -mr-16 -mt-16 animate-pulse-slow"></div>
+            <div className="absolute bottom-0 left-0 w-48 h-48 bg-dvGold opacity-20 rounded-full blur-[60px] -ml-10 -mb-10"></div>
+            <div className="absolute inset-0 opacity-10" style={{ backgroundImage: 'radial-gradient(circle at 2px 2px, white 1px, transparent 0)', backgroundSize: '30px 30px' }}></div>
+            <div className="relative z-10 flex flex-col md:flex-row items-center justify-between gap-6">
+              <div className="flex-1 text-center md:text-left">
+                 <div className="inline-flex items-center gap-2 bg-black/20 border border-white/20 text-white text-[10px] font-bold px-3 py-1 rounded-full mb-3 uppercase tracking-wider backdrop-blur-sm">
+                    <Sparkles className="w-3 h-3 fill-dvGold text-dvGold" />
+                    Feature 1: Monthly Personality Wrapped
+                 </div>
+                 <h2 className="text-3xl font-black mb-2 text-white tracking-tight drop-shadow-md">
+                   您的 <span className="text-dvGold border-b-2 border-dvGold/50 pb-0.5">8月人格標籤</span> 已生成！
+                 </h2>
+                 <p className="text-red-50 text-sm max-w-lg leading-relaxed font-medium opacity-90">
+                   基於您本月的閱讀軌跡，AI 已分析出您的專屬趨勢關鍵字。立即查看您是「科技預言家」還是「迷因觀察員」？
+                 </p>
+              </div>
+              <div className="flex gap-4 shrink-0">
+                 <button onClick={() => onOpenOverlay('monthly')} className="bg-white text-dvRed hover:bg-gray-50 font-bold px-6 py-3 rounded-lg shadow-xl flex items-center gap-2 transition-all transform hover:-translate-y-1 hover:shadow-2xl">
+                   <BarChart3 className="w-5 h-5" />
+                   立即查看報告
+                 </button>
+              </div>
+            </div>
+          </div>
+        );
+      };
+
+      // News Card
+      const NewsCard = ({ article, onRead }) => {
+        const [imgError, setImgError] = useState(false);
+        const displayImage = imgError ? "https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&q=80&w=800" : article.imageUrl;
+
+        return (
+          <article onClick={onRead} className="group bg-white rounded-lg shadow-sm hover:shadow-lg transition-all duration-300 border border-gray-100 overflow-hidden cursor-pointer flex flex-col md:flex-row h-auto md:h-44 mb-6 relative">
+            <div className="w-full md:w-[280px] h-48 md:h-full relative overflow-hidden shrink-0 bg-gray-100">
+              <img 
+                src={displayImage} 
+                alt={article.title} 
+                className="w-full h-full object-cover transform group-hover:scale-110 transition-transform duration-700"
+                onError={() => setImgError(true)}
+              />
+              <div className="absolute top-0 left-0 w-full h-full bg-black/10 group-hover:bg-transparent transition-colors"></div>
+              <div className="absolute top-2 left-2 bg-dvRed text-white text-[10px] font-bold px-2 py-0.5 rounded shadow">{article.category}</div>
+            </div>
+            <div className="flex-1 p-5 flex flex-col justify-between relative">
+              <div className="absolute top-4 right-4 text-gray-300 group-hover:text-dvRed group-hover:translate-x-1 group-hover:-translate-y-1 transition-all"><ArrowUpRight className="w-5 h-5" /></div>
+              <div>
+                <h2 className="text-lg md:text-xl font-bold text-dvDark group-hover:text-dvRed transition-colors line-clamp-2 mb-2 leading-tight pr-6">{article.title}</h2>
+                <p className="text-gray-500 text-sm line-clamp-2 leading-relaxed">{article.summary}</p>
+              </div>
+              <div className="flex items-center justify-between text-xs text-gray-400 mt-4 border-t border-gray-50 pt-3">
+                <div className="flex items-center gap-4">
+                   <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> {article.date}</span>
+                   <span className="flex items-center gap-1 text-orange-500 font-medium bg-orange-50 px-1.5 py-0.5 rounded-full"><Flame className="w-3 h-3 fill-orange-500" /> 热度 92%</span>
+                </div>
+                <button className="flex items-center gap-1 hover:text-dvDark transition-colors px-2 py-1 rounded" onClick={(e) => { e.stopPropagation(); alert("已複製連結"); }}><Share2 className="w-3 h-3" /></button>
+              </div>
+            </div>
+          </article>
+        );
+      };
+
+      // Trend Battle Widget
+      const TrendBattleWidget = ({ battle, onInteract }) => {
+        const [voted, setVoted] = useState(null);
+        const [showBadge, setShowBadge] = useState(false);
+        const handleVote = (option) => {
+          if (voted) return;
+          setVoted(option);
+          onInteract();
+          setTimeout(() => setShowBadge(true), 600);
+        };
+
+        return (
+          <div className="bg-gradient-to-br from-[#1a1a1a] to-black rounded-xl p-6 mb-6 text-white shadow-lg border border-dvGold/30 relative overflow-hidden group">
+            {battle.imageUrl && (
+              <div className="absolute inset-0 z-0">
+                  <img src={battle.imageUrl} alt="Background" className="w-full h-full object-cover opacity-30 mix-blend-overlay group-hover:scale-105 transition-transform duration-700" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black via-black/80 to-transparent"></div>
+              </div>
+            )}
+            {!battle.imageUrl && <div className="absolute top-0 right-0 w-32 h-32 bg-dvRed opacity-20 rounded-full blur-3xl -mr-10 -mt-10 group-hover:opacity-30 transition-opacity"></div>}
+            
+            <div className="flex items-center justify-between mb-4 relative z-10">
+              <div className="flex items-center gap-2 text-dvGold font-bold uppercase tracking-widest text-xs"><Swords className="w-4 h-4" /> Trend Battle</div>
+              <div className="flex items-center gap-1 text-xs text-gray-400"><TrendingUp className="w-3 h-3" /> 熱度上升中</div>
+            </div>
+            <h3 className="text-xl font-bold mb-6 text-center leading-relaxed relative z-10">{battle.question}</h3>
+            
+            <div className="flex flex-col gap-3 relative z-10">
+              <button onClick={() => handleVote('A')} disabled={!!voted} className={`relative h-14 rounded-lg overflow-hidden transition-all duration-300 group/btn ${voted === 'A' ? 'ring-2 ring-dvRed scale-[1.02]' : voted ? 'opacity-40 grayscale' : 'hover:bg-white/10 bg-white/5 backdrop-blur-sm'}`}>
+                <div className="absolute top-0 left-0 h-full bg-dvRed transition-all duration-1000 ease-out opacity-20 group-hover/btn:opacity-30" style={{ width: voted ? `${battle.statsA}%` : '0%' }} />
+                {voted && <div className="absolute top-0 left-0 h-full bg-gradient-to-r from-dvRed to-transparent transition-all duration-1000 ease-out opacity-80" style={{ width: `${battle.statsA}%` }} />}
+                <div className="absolute inset-0 flex items-center justify-between px-4 z-10">
+                  <span className="font-bold text-shadow">{battle.optionA}</span>
+                  {voted && <div className="flex items-center gap-2">{voted === 'A' && <span className="text-[10px] bg-dvRed text-white px-1 rounded">領先派陣營</span>}<span className="font-mono font-bold text-lg">{battle.statsA}%</span></div>}
+                  {voted === 'A' && <CheckCircle2 className="w-5 h-5 text-white drop-shadow-md" />}
+                </div>
+              </button>
+              <div className="text-center text-xs text-gray-500 font-mono relative py-1"><span className="bg-[#1a1a1a]/80 px-2 relative z-10 text-gray-400 rounded-full">VS</span><div className="absolute top-1/2 left-0 w-full h-px bg-white/10 -z-0"></div></div>
+              <button onClick={() => handleVote('B')} disabled={!!voted} className={`relative h-14 rounded-lg overflow-hidden transition-all duration-300 group/btn ${voted === 'B' ? 'ring-2 ring-blue-500 scale-[1.02]' : voted ? 'opacity-40 grayscale' : 'hover:bg-white/10 bg-white/5 backdrop-blur-sm'}`}>
+                <div className="absolute top-0 left-0 h-full bg-blue-600 transition-all duration-1000 ease-out opacity-20 group-hover/btn:opacity-30" style={{ width: voted ? `${battle.statsB}%` : '0%' }} />
+                {voted && <div className="absolute top-0 left-0 h-full bg-gradient-to-r from-blue-600 to-transparent transition-all duration-1000 ease-out opacity-80" style={{ width: `${battle.statsB}%` }} />}
+                <div className="absolute inset-0 flex items-center justify-between px-4 z-10">
+                  <span className="font-bold text-shadow">{battle.optionB}</span>
+                  {voted && <div className="flex items-center gap-2">{voted === 'B' && <span className="text-[10px] bg-blue-600 text-white px-1 rounded">獨特派陣營</span>}<span className="font-mono font-bold text-lg">{battle.statsB}%</span></div>}
+                  {voted === 'B' && <CheckCircle2 className="w-5 h-5 text-white drop-shadow-md" />}
+                </div>
+              </button>
+            </div>
+            <div className="mt-4 flex justify-between items-center text-xs text-gray-400 border-t border-white/10 pt-3 relative z-10">
+              <span>總投票數：{battle.totalVotes.toLocaleString()}</span>
+              <span className="text-dvGold/80 animate-pulse">投票截止倒數 12 小時</span>
+            </div>
+            {showBadge && (
+              <div className="absolute inset-0 bg-black/80 backdrop-blur-sm flex flex-col items-center justify-center z-50 animate-slide-up text-center p-4">
+                  <div className="w-16 h-16 bg-gradient-to-br from-dvGold to-yellow-600 rounded-full flex items-center justify-center mb-3 shadow-[0_0_30px_#C6A868]"><Award className="w-8 h-8 text-white" /></div>
+                  <h4 className="text-dvGold font-bold text-lg mb-1">獲得稱號：趨勢預言家 Lv.1</h4>
+                  <p className="text-white font-bold text-xl mb-2">你的眼光超前 68% 用戶！</p>
+                  <p className="text-gray-400 text-xs mb-4">我壓 AI 女團贏，等著看結果🔥</p>
+                  <button onClick={() => setShowBadge(false)} className="bg-white text-black font-bold px-6 py-2 rounded-full hover:bg-gray-200 transition-colors text-sm">收下徽章</button>
+              </div>
+            )}
+          </div>
+        );
+      };
+
+      // Meme Trend Card
+      const MemeTrendCard = ({ data }) => {
+        const [imgErrorA, setImgErrorA] = useState(false);
+        const [imgErrorB, setImgErrorB] = useState(false);
+
+        return (
+          <div className="bg-dvDark rounded-xl overflow-hidden mb-6 shadow-lg border border-gray-800 group hover:border-dvGold/50 transition-all">
+            <div className="p-4 border-b border-gray-800 flex items-center justify-between bg-gradient-to-r from-dvDark to-[#222]">
+              <div className="flex items-center gap-2"><span className="bg-dvRed text-white text-[10px] font-bold px-2 py-0.5 rounded">MEME 趨勢</span><h3 className="text-white font-bold text-sm md:text-base">{data.title}</h3></div>
+              <div className="flex items-center gap-1 text-dvGold text-xs font-mono"><TrendingUp className="w-3 h-3" />聲量 {data.viralityScore}%</div>
+            </div>
+            <div className="relative p-6 flex flex-col items-center">
+              <div className="w-full h-48 relative mb-6 bg-white/5 rounded-lg border border-white/5 p-4 flex items-end justify-between gap-4">
+                  <div className="absolute top-2 left-2 text-[10px] text-gray-500 font-mono">VS TREND VOLUME</div>
+                  <div className="flex flex-col items-center flex-1">
+                      {data.imageA ? <div className="w-16 h-16 rounded-full border-2 border-dvGold mb-2 overflow-hidden shadow-[0_0_15px_rgba(198,168,104,0.3)] animate-bounce"><img src={data.imageA} onError={()=>setImgErrorA(true)} className={`w-full h-full object-cover ${imgErrorA ? 'hidden' : ''}`} />{imgErrorA && <div className="w-full h-full bg-dvGold flex items-center justify-center">?</div>}</div> : <div className="text-2xl mb-1 animate-bounce">🐱🧋</div>}
+                      <div className="w-full bg-dvGold/20 rounded-t h-20 relative overflow-hidden group/bar"><div className="absolute bottom-0 w-full bg-dvGold transition-all duration-1000 h-[80%] opacity-80 group-hover/bar:opacity-100"></div></div>
+                      <div className="text-xs text-dvGold font-bold mt-2">珍奶派</div>
+                  </div>
+                  <div className="h-full w-px bg-white/10 mx-2 relative"><div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-black border border-white/20 text-[10px] text-gray-500 px-1 rounded">VS</div></div>
+                  <div className="flex flex-col items-center flex-1">
+                      {data.imageB ? <div className="w-16 h-16 rounded-full border-2 border-gray-600 mb-2 overflow-hidden shadow-lg grayscale hover:grayscale-0 transition-all"><img src={data.imageB} onError={()=>setImgErrorB(true)} className={`w-full h-full object-cover ${imgErrorB ? 'hidden' : ''}`} />{imgErrorB && <div className="w-full h-full bg-gray-600 flex items-center justify-center">?</div>}</div> : <div className="text-2xl mb-1">🐶☕</div>}
+                      <div className="w-full bg-gray-700/20 rounded-t h-20 relative overflow-hidden group/bar"><div className="absolute bottom-0 w-full bg-gray-500 transition-all duration-1000 h-[60%] opacity-80 group-hover/bar:opacity-100"></div></div>
+                      <div className="text-xs text-gray-400 font-bold mt-2">咖啡派</div>
+                  </div>
+              </div>
+              <p className="text-gray-300 text-sm font-medium text-center italic mb-6">"{data.description}"</p>
+              <div className="flex gap-2">
+                  <button className="flex items-center gap-2 text-xs text-dvGold bg-dvGold/10 hover:bg-dvGold hover:text-black transition-all border border-dvGold/30 rounded-full px-4 py-2 font-bold"><Smile className="w-3 h-3" />這圖太可愛了吧 (2.1k)</button>
+                  <button className="flex items-center gap-2 text-xs text-gray-400 hover:text-white transition-colors border border-gray-700 rounded-full px-4 py-2">珍奶才是信仰🧋</button>
+              </div>
+            </div>
+            <div className="bg-[#111] p-4 border-t border-gray-800">
+                <div className="text-[10px] text-gray-500 font-bold mb-3 uppercase tracking-wider flex items-center gap-1"><MessageCircle className="w-3 h-3" /> 即時討論</div>
+                <div className="space-y-2">
+                    <div className="flex gap-2 text-xs"><div className="w-5 h-5 rounded-full bg-blue-500 flex items-center justify-center text-white text-[8px] font-bold">Z</div><div className="bg-white/5 p-2 rounded-r-lg rounded-bl-lg text-gray-300"><span className="text-blue-400 font-bold mr-1">ZhiYan:</span>我就是那個幫珍奶加一分的！🙋‍♀️</div></div>
+                    <div className="flex gap-2 text-xs"><div className="w-5 h-5 rounded-full bg-orange-500 flex items-center justify-center text-white text-[8px] font-bold">K</div><div className="bg-white/5 p-2 rounded-r-lg rounded-bl-lg text-gray-300"><span className="text-orange-400 font-bold mr-1">Kevin:</span>不喝咖啡根本沒靈魂好嗎...☕</div></div>
+                </div>
+            </div>
+          </div>
+        );
+      };
+
+      // Quick Quiz Card
+      const QuickQuizCard = ({ data }) => {
+        const [selected, setSelected] = useState(null);
+        return (
+          <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5 mb-6 relative overflow-hidden">
+            <div className="absolute top-0 right-0 w-24 h-24 bg-gray-50 rounded-full -mr-8 -mt-8 z-0"></div>
+            <div className="relative z-10">
+                <div className="flex items-center gap-2 mb-3"><div className="p-1.5 bg-blue-50 text-blue-600 rounded-lg"><MessageCircleQuestion className="w-4 h-4" /></div><span className="text-xs font-bold text-gray-400 uppercase tracking-wider">Daily Mini Quiz</span></div>
+                <h3 className="text-lg font-bold text-dvDark mb-4">{data.question}</h3>
+                <div className="space-y-2">
+                    {data.options.map((option, idx) => (
+                        <button key={idx} onClick={() => setSelected(idx)} disabled={selected !== null} className={`w-full text-left px-4 py-3 rounded-lg text-sm font-medium transition-all duration-300 flex justify-between items-center group ${selected === idx ? 'bg-dvDark text-white shadow-md' : selected !== null ? 'bg-gray-50 text-gray-400 opacity-50' : 'bg-white border border-gray-200 hover:border-dvRed hover:text-dvRed'}`}>
+                            {option}
+                            {selected === idx && <Check className="w-4 h-4 text-dvGold" />}
+                        </button>
+                    ))}
+                </div>
+                {selected !== null && (
+                    <div className="mt-4 text-center animate-slide-up">
+                        <p className="text-xs text-gray-500">已有 <span className="font-bold text-dvDark">{data.totalAnswered.toLocaleString()}</span> 人參與投票</p>
+                        <div className="mt-2 text-[10px] text-dvRed bg-dvRed/5 inline-block px-2 py-1 rounded">感謝您的意見！數據將用於優化您的閱讀體驗</div>
+                    </div>
+                )}
+            </div>
+          </div>
+        );
+      };
+
+      // Sidebar Widget
+      const SidebarWidget = ({ stats, onOpenOverlay }) => {
+        const progressPercent = Math.min((stats.readCount / stats.monthlyGoal) * 100, 100);
+        const isUnlocked = stats.readCount >= stats.monthlyGoal;
+        return (
+          <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5 sticky top-24">
+            <div className="flex items-center justify-between mb-6 pb-4 border-b border-gray-100">
+              <h3 className="font-bold text-lg text-dvDark flex items-center gap-2"><Star className="w-4 h-4 text-dvGold fill-dvGold" />潮流種子計畫</h3>
+              <span className="bg-dvDark text-dvGold text-[10px] px-2 py-0.5 rounded border border-dvGold/30 font-bold tracking-wider">BETA</span>
+            </div>
+            <div className="relative overflow-hidden bg-dvRed rounded-xl p-4 mb-8 text-white shadow-lg shadow-red-900/20 group">
+               <div className="absolute top-0 right-0 w-20 h-20 bg-white opacity-10 rounded-full -mr-5 -mt-5 blur-xl group-hover:opacity-20 transition-opacity"></div>
+               <div className="flex items-center justify-between relative z-10">
+                  <div className="flex items-center gap-3">
+                      <div className="w-12 h-12 bg-white/20 backdrop-blur-sm rounded-full flex items-center justify-center border border-white/30"><Flame className="w-6 h-6 text-yellow-300 fill-yellow-300 animate-pulse" /></div>
+                      <div>
+                          <div className="text-[10px] font-bold opacity-80 uppercase tracking-widest">Current Streak</div>
+                          <div className="text-2xl font-black leading-none flex items-baseline gap-1">{stats.streakDays} <span className="text-xs font-medium opacity-80">Days</span></div>
+                      </div>
+                  </div>
+                  <div className="text-right">
+                      <div className="text-[10px] font-bold opacity-80 mb-1">保持連續紀錄!</div>
+                      <div className="flex gap-1 justify-end">{[1,2,3,4].map(i => (<div key={i} className={`w-1.5 h-1.5 rounded-full ${i <= stats.streakDays ? 'bg-yellow-300' : 'bg-white/30'}`}></div>))}</div>
+                  </div>
+               </div>
+               <p className="text-[10px] mt-3 text-center bg-black/20 rounded py-1 font-medium border border-white/10">明日簽到可獲得 <span className="text-yellow-300 font-bold">+50 EXP</span></p>
+            </div>
+            <div className="mb-8 relative">
+              <div className="flex justify-between text-sm mb-2"><span className="text-gray-600 font-bold">本月閱讀任務</span><span className="text-dvRed font-bold font-mono">{stats.readCount} <span className="text-gray-300">/</span> {stats.monthlyGoal}</span></div>
+              <div className="w-full h-3 bg-gray-100 rounded-full overflow-hidden shadow-inner cursor-help group/progress">
+                <div className={`h-full bg-gradient-to-r from-dvRed to-[#d9383e] transition-all duration-1000 ease-out rounded-full relative ${isUnlocked ? 'animate-pulse' : ''}`} style={{ width: `${progressPercent}%` }}><div className="absolute top-0 right-0 w-full h-full bg-white opacity-20 transform -skew-x-12 translate-x-full animate-[shimmer_2s_infinite]"></div></div>
+              </div>
+              <p className="text-xs text-gray-400 mt-2 flex items-center gap-1">{isUnlocked ? <span className="text-green-600 font-bold flex items-center gap-1">任務達成！您的專屬分析已解鎖</span> : <span>再閱讀 <strong className="text-dvRed">{stats.monthlyGoal - stats.readCount}</strong> 篇即可解鎖月度分析</span>}</p>
+            </div>
+            <div className="space-y-3 mb-8">
+              <button onClick={() => isUnlocked ? onOpenOverlay('monthly') : null} className={`w-full group relative overflow-hidden rounded-lg p-4 text-left transition-all border ${isUnlocked ? 'bg-dvDark text-white border-dvGold shadow-md cursor-pointer hover:shadow-xl hover:-translate-y-1' : 'bg-gray-50 text-gray-400 border-gray-200 cursor-not-allowed opacity-80'}`}>
+                <div className="flex items-center justify-between relative z-10">
+                  <div className="flex items-center gap-3">
+                    <div className={`p-2.5 rounded-lg ${isUnlocked ? 'bg-dvRed text-white shadow-lg shadow-red-900/20' : 'bg-gray-200'}`}><BarChart3 className="w-5 h-5" /></div>
+                    <div><div className={`font-bold text-sm ${isUnlocked ? 'text-dvGold' : ''}`}>本月人格分析</div><div className="text-[10px] opacity-80">Feature 1: 解讀閱讀腦波</div></div>
+                  </div>
+                  {isUnlocked ? <ChevronRight className="w-4 h-4 text-dvGold animate-bounce-x" /> : <Lock className="w-4 h-4" />}
+                </div>
+              </button>
+              <button onClick={() => onOpenOverlay('yearly')} className="w-full bg-white border border-gray-200 text-dvDark hover:border-dvGold hover:bg-amber-50/30 rounded-lg p-4 text-left transition-all group">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="p-2.5 rounded-lg bg-amber-100 text-amber-700"><Calendar className="w-5 h-5" /></div>
+                    <div><div className="font-bold text-sm">年度回顧</div><div className="text-[10px] text-gray-500">Feature 9: 查看潮流軌跡</div></div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-gray-300 group-hover:text-dvGold transition-colors" />
+                </div>
+              </button>
+            </div>
+            <div>
+              <h4 className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-3 flex items-center justify-between">成就徽章<span className="text-[10px] bg-gray-100 px-1.5 rounded text-gray-500">3/12</span></h4>
+              <div className="grid grid-cols-4 gap-2">
+                {stats.badges.map((badge) => (
+                  <div key={badge.id} className="flex flex-col items-center gap-1 group relative">
+                    <div className={`w-10 h-10 rounded-full flex items-center justify-center border transition-all ${badge.unlocked ? 'bg-gradient-to-b from-amber-50 to-white border-dvGold text-dvGold shadow-sm' : 'bg-gray-50 border-gray-100 text-gray-300 grayscale'}`}><Trophy className="w-4 h-4" /></div>
+                  </div>
+                ))}
+                <div className="w-10 h-10 rounded-full border border-dashed border-gray-300 flex items-center justify-center text-gray-300 text-xs hover:border-dvRed hover:text-dvRed cursor-pointer transition-colors">+9</div>
+              </div>
+            </div>
+          </div>
+        );
+      };
+
+      // Monthly View
+      const MonthlyView = () => {
+        const [step, setStep] = useState('intro');
+        const [currentQuestion, setCurrentQuestion] = useState(0);
+        const [progress, setProgress] = useState(0);
+        const MOCK_RADAR_DATA = [{ subject: '政治', A: 145, fullMark: 150 }, { subject: '娛樂', A: 110, fullMark: 150 }, { subject: '社會', A: 130, fullMark: 150 }, { subject: '生活', A: 80, fullMark: 150 }, { subject: '財經', A: 60, fullMark: 150 }, { subject: '科技', A: 50, fullMark: 150 }];
+
+        useEffect(() => {
+          if (step === 'analyzing') {
+            const timer = setInterval(() => { setProgress((prev) => { if (prev >= 100) { clearInterval(timer); setStep('result'); return 100; } return prev + 2; }); }, 30);
+            return () => clearInterval(timer);
+          }
+        }, [step]);
+
+        const handleAnswer = () => { if (currentQuestion < QUIZ_QUESTIONS.length - 1) { setCurrentQuestion(curr => curr + 1); } else { setStep('analyzing'); } };
+        const handleShare = () => {
+            const toast = document.createElement('div');
+            toast.className = 'fixed bottom-10 left-1/2 transform -translate-x-1/2 bg-dvGold text-black font-bold px-6 py-3 rounded-full shadow-xl z-[60] animate-slide-up flex items-center gap-2';
+            toast.innerHTML = '已儲存至相簿並複製連結！';
+            document.body.appendChild(toast);
+            setTimeout(() => toast.remove(), 3000);
+        };
+
+        if (step === 'intro') {
+            return (
+              <div className="flex flex-col items-center justify-center h-full text-center max-w-md mx-auto p-6 relative">
+                <div className="relative mb-10 group cursor-pointer" onClick={() => setStep('quiz')}>
+                    <div className="absolute inset-0 bg-dvRed blur-[60px] opacity-30 rounded-full animate-pulse-slow"></div>
+                    <div className="w-32 h-32 bg-gradient-to-br from-[#1a1a1a] to-black rounded-full flex items-center justify-center shadow-2xl relative z-10 border-2 border-dvRed/50 group-hover:scale-105 transition-transform duration-500"><BrainCircuit className="w-16 h-16 text-dvRed group-hover:text-white transition-colors" /></div>
+                    <div className="absolute -bottom-4 left-1/2 -translate-x-1/2 bg-dvGold text-black text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider">Start Analysis</div>
+                </div>
+                <h2 className="text-4xl font-black text-white mb-6 tracking-tighter">8 月<span className="text-dvRed">潮流腦波</span>掃描</h2>
+                <p className="text-gray-400 mb-10 leading-relaxed text-sm">您的閱讀軌跡已經形成了一組獨特的數據指紋。<br/>回答 3 個問題，解鎖您的 <span className="text-dvGold font-bold border-b border-dvGold">VIP 潮流人格</span>。</p>
+                <button onClick={() => setStep('quiz')} className="w-full bg-dvRed text-white py-4 rounded-xl font-bold shadow-lg shadow-red-900/40 hover:bg-red-600 transition-all text-lg flex items-center justify-center gap-2 group">開始測驗 <Zap className="w-5 h-5 fill-white group-hover:animate-bounce" /></button>
+              </div>
+            );
+        }
+        if (step === 'quiz') {
+            const q = QUIZ_QUESTIONS[currentQuestion];
+            return (
+              <div className="max-w-md mx-auto h-full flex flex-col justify-center p-6 animate-slide-up">
+                <div className="mb-10"><div className="flex justify-between items-center mb-4"><span className="text-xs font-bold text-dvGold tracking-widest uppercase border border-dvGold/30 px-2 py-1 rounded">Question {currentQuestion + 1} / 3</span><div className="w-20 h-1 bg-gray-800 rounded-full"><div className="h-full bg-dvGold rounded-full transition-all" style={{ width: `${((currentQuestion + 1) / 3) * 100}%`}}></div></div></div><h3 className="text-2xl font-bold text-white leading-relaxed">{q.question}</h3></div>
+                <div className="space-y-4">{q.options.map((opt, idx) => (<button key={idx} onClick={handleAnswer} className="w-full p-5 border border-white/10 bg-[#1a1a1a] rounded-xl text-left hover:border-dvRed hover:bg-dvRed hover:text-white transition-all font-bold text-gray-300 group flex justify-between items-center shadow-lg">{opt}<span className="w-5 h-5 rounded-full border-2 border-gray-600 group-hover:border-white group-hover:bg-white transition-colors relative"><span className="absolute inset-0 m-auto w-2 h-2 rounded-full bg-dvRed opacity-0 group-hover:opacity-100"></span></span></button>))}</div>
+              </div>
+            );
+        }
+        if (step === 'analyzing') {
+            return (
+              <div className="flex flex-col items-center justify-center h-full max-w-sm mx-auto text-center">
+                <div className="relative mb-8"><Activity className="w-16 h-16 text-dvRed animate-pulse" /><div className="absolute inset-0 bg-dvRed blur-2xl opacity-20 animate-ping"></div></div>
+                <h3 className="text-2xl font-bold text-white mb-2">正在讀取您的腦波...</h3>
+                <p className="text-gray-500 text-xs mb-8">正在比對 1,204,592 筆趨勢數據</p>
+                <div className="w-full h-1.5 bg-gray-800 rounded-full overflow-hidden"><div className="h-full bg-gradient-to-r from-dvRed to-dvGold transition-all duration-75 ease-linear" style={{ width: `${progressPercent}%` }} /></div>
+                <div className="text-dvGold text-xs mt-3 font-mono font-bold">{progress}% COMPLETED</div>
+              </div>
+            );
+        }
+        return (
+            <div className="h-full overflow-y-auto custom-scrollbar p-4 md:p-8 flex flex-col items-center">
+              <div className="w-full max-w-3xl animate-slide-up">
+                <div className="text-center mb-8"><div className="inline-block px-3 py-1 bg-dvGold/20 text-dvGold text-[10px] font-bold tracking-[0.2em] rounded mb-3 border border-dvGold/20">MONTHLY REPORT</div><h2 className="text-3xl font-black text-white">8 月潮流人格檔案</h2></div>
+                <div className="bg-[#111] rounded-2xl p-1 shadow-2xl mb-8 relative group perspective-1000">
+                  <div className="absolute -inset-0.5 bg-gradient-to-r from-dvGold via-dvRed to-dvGold opacity-30 rounded-2xl blur group-hover:opacity-60 transition duration-1000 animate-pulse-slow"></div>
+                  <div className="bg-[#0f0f0f] rounded-xl overflow-hidden relative border border-white/5">
+                    <div className="absolute inset-0 opacity-20" style={{ backgroundImage: 'radial-gradient(circle at 2px 2px, #333 1px, transparent 0)', backgroundSize: '20px 20px' }}></div>
+                    <div className="absolute top-0 right-0 w-64 h-64 bg-dvRed opacity-5 rounded-full blur-[80px]"></div>
+                    <div className="p-6 md:p-10 relative z-10 flex flex-col md:flex-row gap-8">
+                        <div className="flex-1">
+                            <div className="flex justify-between items-start mb-6"><div className="border border-dvGold/50 rounded p-1"><div className="bg-dvGold/10 px-2 py-0.5 text-[10px] text-dvGold font-bold uppercase tracking-widest">DailyView VIP</div></div><Activity className="text-gray-700 w-6 h-6" /></div>
+                            <h1 className="text-4xl md:text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-white to-gray-400 mb-2">政治話題<br/>觀察者</h1>
+                            <div className="text-dvRed font-bold text-sm mb-6 tracking-wide">POLITICAL OBSERVER</div>
+                            <p className="text-gray-400 text-sm leading-relaxed mb-6 border-l-2 border-dvRed pl-4">你比 <span className="text-white font-bold">72%</span> 的使用者更常關注社會與政治內容。<br/><br/>你的座右銘：<span className="text-dvGold italic">「果然我還是關心王世堅的每一句名言。」</span></p>
+                            <div className="flex gap-4"><div className="text-center"><div className="text-2xl font-black text-dvGold">#2</div><div className="text-[10px] text-gray-500 uppercase">Rank</div></div><div className="w-px h-10 bg-gray-800"></div><div className="text-center"><div className="text-2xl font-black text-white">42</div><div className="text-[10px] text-gray-500 uppercase">Reads</div></div><div className="w-px h-10 bg-gray-800"></div><div className="text-center"><div className="text-2xl font-black text-white">Top 25%</div><div className="text-[10px] text-gray-500 uppercase">Level</div></div></div>
+                        </div>
+                        <div className="flex-1 flex flex-col items-center justify-center bg-white/5 rounded-xl p-4 border border-white/5 relative">
+                             <div className="absolute top-2 left-2 text-[10px] text-gray-500">RADAR ANALYSIS</div>
+                             <div className="w-full h-48 md:h-full min-h-[200px]">
+                                <ResponsiveContainer width="100%" height="100%">
+                                    <RadarChart cx="50%" cy="50%" outerRadius="70%" data={MOCK_RADAR_DATA}>
+                                    <PolarGrid stroke="#333" />
+                                    <PolarAngleAxis dataKey="subject" tick={{ fill: '#888', fontSize: 10, fontWeight: 'bold' }} />
+                                    <PolarRadiusAxis angle={30} domain={[0, 150]} tick={false} axisLine={false} />
+                                    <Radar name="User" dataKey="A" stroke="#C6A868" strokeWidth={2} fill="#C6A868" fillOpacity={0.5} />
+                                    </RadarChart>
+                                </ResponsiveContainer>
+                             </div>
+                        </div>
+                    </div>
+                    <div className="bg-black/40 border-t border-white/5 p-4 md:px-10 md:py-6 relative">
+                         <div className="flex items-center gap-2 mb-3"><BrainCircuit className="w-4 h-4 text-dvRed" /><span className="text-xs font-bold text-gray-400 uppercase tracking-wider">Social Currency</span></div>
+                         <div className="flex items-center gap-4"><div className="flex-1 h-12 flex items-end gap-1 opacity-80">{[80, 100, 40, 60, 90, 50, 70, 40, 90, 60, 30, 50, 80, 40, 60].map((h, i) => (<div key={i} className="flex-1 bg-dvRed rounded-t-sm" style={{ height: `${h}%`, opacity: i % 2 ? 0.5 : 1 }}></div>))}</div><div className="bg-white/10 rounded px-3 py-2 border border-white/10 backdrop-blur-sm"><div className="text-[10px] text-gray-400 mb-1">社交貨幣指數</div><div className="text-sm font-bold text-white text-dvGold">你比 75% 的人更早<br/>發現此趨勢 🔥</div></div></div>
+                    </div>
+                  </div>
+                </div>
+                <div className="flex flex-col sm:flex-row justify-center gap-4 w-full px-4">
+                  <button onClick={handleShare} className="flex-1 flex items-center justify-center gap-2 bg-dvGold text-black px-6 py-4 rounded-xl font-bold hover:bg-white transition-all shadow-lg transform hover:-translate-y-1"><Share2 className="w-5 h-5" /> 分享到 IG 限動</button>
+                  <button className="flex-1 flex items-center justify-center gap-2 bg-[#2a2a2a] text-white border border-gray-700 px-6 py-4 rounded-xl font-bold hover:bg-[#333] transition-colors"><Download className="w-5 h-5" /> 下載高畫質卡片</button>
+                </div>
+                <p className="text-center text-gray-600 text-xs mt-6">DailyView Trend Seed Analysis © 2024</p>
+              </div>
+            </div>
+          );
+      };
+
+      // Yearly View
+      const YearlyView = () => {
+        return (
+            <div className="h-full overflow-y-auto custom-scrollbar p-8 flex items-center justify-center">
+                <div className="animate-slide-up max-w-3xl mx-auto w-full">
+                    <div className="text-center mb-12"><div className="inline-flex items-center gap-2 px-4 py-1.5 bg-dvGold/10 text-dvGold rounded-full text-xs font-bold mb-6 border border-dvGold/30"><CalendarClock className="w-3 h-3" />PREVIEW 2024</div><h1 className="text-5xl font-black mb-4 text-transparent bg-clip-text bg-gradient-to-r from-white via-dvGold to-white tracking-tight">2024 年度潮流回顧</h1><p className="text-gray-400">您的閱讀足跡，正在編寫一部專屬於您的網路歷史。</p></div>
+                    <div className="relative border-l border-white/10 ml-4 md:ml-10 space-y-16 my-12 pb-12">
+                        <div className="relative pl-8 md:pl-12 group"><span className="absolute -left-[5px] top-2 w-2.5 h-2.5 rounded-full bg-dvRed shadow-[0_0_10px_#B01F24]"></span><div className="bg-gradient-to-r from-[#1a1a1a] to-transparent p-6 rounded-xl border-l-4 border-dvRed transition-all hover:bg-[#222]"><span className="text-dvRed font-bold text-sm block mb-2 tracking-wider">JANUARY 2024</span><h3 className="text-2xl font-bold text-white mb-2">生成式 AI 的崛起</h3><p className="text-gray-400 text-sm leading-relaxed">那時您閱讀了 5 篇關於 ChatGPT 與 NVIDIA 的文章，領先了 80% 的讀者開始關注 AI 議題。</p></div></div>
+                        <div className="relative pl-8 md:pl-12 group"><span className="absolute -left-[5px] top-2 w-2.5 h-2.5 rounded-full bg-white shadow-[0_0_10px_white]"></span><div className="bg-gradient-to-r from-[#1a1a1a] to-transparent p-6 rounded-xl border-l-4 border-white transition-all hover:bg-[#222]"><span className="text-white font-bold text-sm block mb-2 tracking-wider">AUGUST 2024</span><h3 className="text-2xl font-bold text-white mb-2">奧運熱潮與夜市美食</h3><p className="text-gray-400 text-sm leading-relaxed">您參與了「麟洋配」的奪金討論，並在「必比登」發布後收藏了 3 篇美食地圖。</p></div></div>
+                        <div className="relative pl-8 md:pl-12 opacity-50 grayscale hover:grayscale-0 transition-all duration-500"><span className="absolute -left-[5px] top-2 w-2.5 h-2.5 rounded-full bg-gray-600 border border-black"></span><div className="border border-dashed border-gray-700 p-6 rounded-xl"><span className="text-gray-500 font-bold text-sm block mb-2 tracking-wider">DECEMBER 2024</span><h3 className="text-2xl font-bold text-gray-300 mb-2">未來的潮流由您定義</h3><p className="text-gray-500 text-sm mt-2 flex items-center gap-2"><Lock className="w-3 h-3" /> 持續閱讀累積數據，解鎖完整時間軸。</p></div></div>
+                    </div>
+                    <div className="p-8 bg-gradient-to-br from-dvGold/10 to-transparent rounded-2xl border border-dvGold/20 backdrop-blur-sm text-center"><p className="text-dvGold mb-6 font-bold text-lg">預計於 2024 年 12 月正式開放</p><button disabled className="bg-[#1a1a1a] text-gray-400 px-8 py-3 rounded-full font-bold cursor-not-allowed border border-gray-800">敬請期待</button></div>
+                </div>
+            </div>
+        );
+      };
+
+      // Analysis Overlay
+      const AnalysisOverlay = ({ type, onClose }) => {
+        if (type === 'none') return null;
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-0 md:p-6">
+            <div className="absolute inset-0 bg-black/90 backdrop-blur-md transition-opacity duration-300" onClick={onClose} />
+            <div className="relative bg-[#050505] w-full max-w-5xl h-full md:h-[90vh] md:rounded-3xl shadow-2xl overflow-hidden flex flex-col border border-white/10 animate-slide-up ring-1 ring-white/10">
+              <div className="absolute top-6 right-6 z-50"><button onClick={onClose} className="group flex items-center gap-2 px-4 py-2 bg-black/50 hover:bg-dvRed rounded-full text-white transition-all border border-white/10 backdrop-blur-sm"><span className="text-xs font-bold uppercase tracking-wider hidden sm:block">Close</span><X className="w-4 h-4" /></button></div>
+              <div className="flex-1 h-full relative">
+                  <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[500px] bg-dvRed opacity-5 rounded-full blur-[120px] pointer-events-none"></div>
+                  <div className="absolute inset-0 opacity-10 pointer-events-none" style={{ backgroundImage: `linear-gradient(#222 1px, transparent 1px), linear-gradient(90deg, #222 1px, transparent 1px)`, backgroundSize: '40px 40px' }}></div>
+                  {type === 'monthly' && <MonthlyView />}
+                  {type === 'yearly' && <YearlyView />}
+              </div>
+            </div>
+          </div>
+        );
+      };
+
+      // --- 3. APP COMPONENT ---
+      function App() {
+        const [userStats, setUserStats] = useState(INITIAL_USER_STATS);
+        const [overlayType, setOverlayType] = useState('none');
+        const [feed] = useState(MOCK_FEED);
+
+        const handleReadArticle = (articleId) => {
+          setUserStats(prev => {
+              if (prev.readCount >= 20) return prev;
+              return { ...prev, readCount: prev.readCount + 1 };
+          });
+        };
+
+        const handleBattleInteract = () => {
+          setUserStats(prev => ({ ...prev, level: prev.level + 0.1 }));
+        };
+
+        return (
+          <div className="min-h-screen bg-gray-50 pb-20 font-sans">
+            <Header userTitle={userStats.title} />
+            <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
+                <div className="lg:col-span-8">
+                  <HeroBanner onOpenOverlay={setOverlayType} />
+                  <div className="flex items-center justify-between mb-6 border-b border-gray-200 pb-4">
+                      <h2 className="text-2xl font-black text-dvDark flex items-center gap-3"><span className="w-1.5 h-8 bg-dvRed rounded-full block"></span>最新動態<span className="text-sm font-normal text-gray-400 mt-1 ml-2">NEWS FEED</span></h2>
+                      <div className="flex gap-2"><button className="text-sm font-bold text-white bg-dvDark px-4 py-1.5 rounded-full">熱門</button><button className="text-sm font-bold text-gray-500 hover:bg-gray-100 px-4 py-1.5 rounded-full transition-colors">最新</button></div>
+                  </div>
+                  <div className="flex flex-col">
+                    {feed.map((item) => {
+                      switch (item.type) {
+                        case 'battle': return <TrendBattleWidget key={item.id} battle={item} onInteract={handleBattleInteract} />;
+                        case 'meme': return <MemeTrendCard key={item.id} data={item} />;
+                        case 'quiz': return <QuickQuizCard key={item.id} data={item} />;
+                        case 'news': default: return <NewsCard key={item.id} article={item} onRead={() => handleReadArticle(item.id)} />;
+                      }
+                    })}
+                  </div>
+                  <button className="w-full py-6 text-center text-gray-500 hover:text-dvRed font-bold text-sm bg-white rounded-xl shadow-sm border border-gray-100 mt-4 transition-all hover:shadow-md flex items-center justify-center gap-2 group"><Loader2 className="w-4 h-4 animate-spin group-hover:text-dvRed" />載入更多新聞...</button>
+                </div>
+                <aside className="hidden lg:block lg:col-span-4 h-full">
+                   <SidebarWidget stats={userStats} onOpenOverlay={setOverlayType} />
+                   <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5 mt-6 sticky top-[500px]">
+                      <div className="flex items-center justify-between mb-4"><h4 className="font-bold text-gray-800">熱門關鍵字</h4><span className="text-xs text-dvRed cursor-pointer hover:underline">更多</span></div>
+                      <div className="flex flex-wrap gap-2">{['#黃仁勳', '#iPhone16', '#大巨蛋', '#必比登', '#Threads', '#颱風假', '#奧運金牌', '#AI'].map((tag, i) => (<span key={tag} className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-all hover:scale-105 ${i === 0 ? 'bg-dvRed text-white shadow-md shadow-red-200' : 'bg-gray-100 hover:bg-gray-200 text-gray-600'}`}>{tag}</span>))}</div>
+                   </div>
+                   <div className="mt-6 w-full h-64 bg-gray-200 rounded-xl flex items-center justify-center text-gray-400 text-xs font-mono sticky top-[700px]">ADVERTISEMENT</div>
+                </aside>
+              </div>
+            </main>
+            <AnalysisOverlay type={overlayType} onClose={() => setOverlayType('none')} />
+          </div>
+        );
+      }
+
+      // --- 4. MOUNT ---
+      const root = createRoot(document.getElementById('root'));
+      root.render(<App />);
+    </script>
+  <script type="module" src="/index.tsx"></script>
+</body>
+</html>
